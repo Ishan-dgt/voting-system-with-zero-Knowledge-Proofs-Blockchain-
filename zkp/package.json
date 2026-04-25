@@ -1,0 +1,19 @@
+{
+  "name": "zkpvote-zkp",
+  "version": "1.0.0",
+  "description": "ZKPVote Circom circuits and proof generation",
+  "main": "scripts/generate_proof.js",
+  "scripts": {
+    "setup": "./scripts/setup_circuits.sh",
+    "test:proof": "node scripts/generate_proof.js proofs/test_input.json"
+  },
+  "dependencies": {
+    "circomlibjs": "^0.1.7",
+    "ethers": "^6.7.1",
+    "ffjavascript": "^0.2.63",
+    "snarkjs": "^0.7.3"
+  },
+  "devDependencies": {
+    "circomlib": "^2.0.5"
+  }
+}

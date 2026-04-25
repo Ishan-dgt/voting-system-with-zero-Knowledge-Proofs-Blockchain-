@@ -1,0 +1,157 @@
+version: "3.9"
+
+# ============================================================
+# ZKPVote — Docker Compose Development Environment
+# ============================================================
+# Services:
+#   - mongodb:  Persistent off-chain voter database
+#   - hardhat:  Local Ethereum blockchain
+#   - server:   Node.js/Express backend API
+#   - client:   React frontend (Vite dev server)
+#
+# Usage:
+#   docker-compose up --build
+#   docker-compose up -d          # Detached
+#   docker-compose logs -f server # Follow server logs
+#   docker-compose down -v        # Stop + remove volumes
+# ============================================================
+
+services:
+  # ─── MongoDB ────────────────────────────────────────────────
+  mongodb:
+    image: mongo:7.0
+    container_name: zkpvote_mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_DATABASE: zkpvote
+    volumes:
+      - mongo_data:/data/db
+      - ./scripts/mongo-init.js:/docker-entrypoint-initdb.d/init.js:ro
+    ports:
+      - "27017:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - zkpvote_net
+
+  # ─── Hardhat Node (Local Ethereum) ─────────────────────────
+  hardhat:
+    build:
+      context: ./contracts
+      dockerfile: Dockerfile.hardhat
+    container_name: zkpvote_hardhat
+    restart: unless-stopped
+    ports:
+      - "8545:8545"
+    volumes:
+      - ./contracts:/app
+      - hardhat_cache:/app/cache
+      - hardhat_artifacts:/app/artifacts
+    command: ["npx", "hardhat", "node", "--hostname", "0.0.0.0"]
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8545", "-X", "POST",
+             "-H", "Content-Type: application/json",
+             "-d", '{"jsonrpc":"2.0","method":"eth_blockNumber","params":[],"id":1}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - zkpvote_net
+
+  # ─── Contract Deployer (runs once, then exits) ─────────────
+  deployer:
+    build:
+      context: ./contracts
+      dockerfile: Dockerfile.hardhat
+    container_name: zkpvote_deployer
+    depends_on:
+      hardhat:
+        condition: service_healthy
+    volumes:
+      - ./contracts:/app
+      - hardhat_artifacts:/app/artifacts
+      - ./scripts:/scripts
+      - ./client/src/config:/client_config
+    environment:
+      - DEPLOYER_PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
+    command: ["npx", "hardhat", "run", "scripts/deploy.js", "--network", "localhost"]
+    networks:
+      - zkpvote_net
+    restart: on-failure
+
+  # ─── Backend API ────────────────────────────────────────────
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: zkpvote_server
+    restart: unless-stopped
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      hardhat:
+        condition: service_healthy
+    ports:
+      - "5000:5000"
+    environment:
+      - NODE_ENV=development
+      - PORT=5000
+      - MONGODB_URI=mongodb://mongodb:27017/zkpvote
+      - JWT_SECRET=dev_jwt_secret_change_in_production_minimum_64_chars_xxxxxxxxxxxx
+      - JWT_EXPIRES_IN=7d
+      - RPC_URL=http://hardhat:8545
+      - CHAIN_ID=31337
+      - DEPLOYER_PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80
+      - FRONTEND_URL=http://localhost:3000
+      - WASM_PATH=/app/../zkp/build/vote_js/vote.wasm
+      - ZKEY_PATH=/app/../zkp/keys/vote_final.zkey
+      - VERIFICATION_KEY_PATH=/app/../zkp/keys/vote_verification_key.json
+    volumes:
+      - ./server:/app
+      - ./zkp:/zkp
+      - /app/node_modules
+      - hardhat_artifacts:/app/contracts_artifacts
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:5000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - zkpvote_net
+
+  # ─── Frontend ───────────────────────────────────────────────
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+    container_name: zkpvote_client
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      - VITE_API_URL=http://localhost:5000/api
+    volumes:
+      - ./client:/app
+      - /app/node_modules
+    networks:
+      - zkpvote_net
+
+# ─── Volumes ──────────────────────────────────────────────────
+volumes:
+  mongo_data:
+    driver: local
+  hardhat_cache:
+    driver: local
+  hardhat_artifacts:
+    driver: local
+
+# ─── Networks ─────────────────────────────────────────────────
+networks:
+  zkpvote_net:
+    driver: bridge

@@ -1,0 +1,40 @@
+{
+  "name": "zkpvote",
+  "version": "1.0.0",
+  "description": "Blockchain Voting System with Zero-Knowledge Proofs and Biometric Authentication",
+  "private": true,
+  "scripts": {
+    "install:all": "npm install && cd client && npm install && cd ../server && npm install && cd ../contracts && npm install && cd ../zkp && npm install",
+    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:server": "cd server && npm run dev",
+    "dev:client": "cd client && npm run dev",
+    "test": "npm run test:contracts && npm run test:server",
+    "test:contracts": "cd contracts && npx hardhat test",
+    "test:server": "cd server && npm test",
+    "test:integration": "cd tests && npm test",
+    "compile:circuits": "cd zkp && ./scripts/setup_circuits.sh",
+    "deploy:local": "cd contracts && npx hardhat run scripts/deploy.js --network localhost",
+    "deploy:testnet": "cd contracts && npx hardhat run scripts/deploy.js --network goerli",
+    "lint": "eslint \"**/*.{js,jsx}\" --ignore-path .gitignore",
+    "format": "prettier --write \"**/*.{js,jsx,json,md}\""
+  },
+  "devDependencies": {
+    "concurrently": "^8.2.0",
+    "eslint": "^8.45.0",
+    "prettier": "^3.0.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "blockchain",
+    "voting",
+    "zero-knowledge-proofs",
+    "ethereum",
+    "zk-snarks",
+    "biometric",
+    "privacy"
+  ],
+  "author": "ZKPVote Contributors",
+  "license": "MIT"
+}
